@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { View, StyleSheet, Alert } from 'react-native';
 import { router } from 'expo-router';
+import * as Google from 'expo-auth-session/providers/google';
+import * as WebBrowser from 'expo-web-browser';
 import { ScreenWrapper } from '../../src/components/ui/ScreenWrapper';
 import { Text } from '../../src/components/ui/Text';
 import { Button } from '../../src/components/ui/Button';
@@ -9,12 +11,50 @@ import { colors } from '../../src/theme/colors';
 import { spacing } from '../../src/theme/spacing';
 import { useAuthStore } from '../../src/stores/authStore';
 
+// Required for web-based OAuth redirect to complete
+WebBrowser.maybeCompleteAuthSession();
+
+const GOOGLE_IOS_CLIENT_ID =
+  '273004137786-otog2matldok5me9grrvb7c7mr5ahueu.apps.googleusercontent.com';
+
 export default function LoginScreen() {
   const [phone, setPhone] = useState('+66');
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const sendOTP = useAuthStore((s) => s.sendOTP);
   const loginWithGoogle = useAuthStore((s) => s.loginWithGoogle);
+
+  // Google OAuth request
+  const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
+    iosClientId: GOOGLE_IOS_CLIENT_ID,
+    // androidClientId: will add when available
+  });
+
+  // Handle Google OAuth response
+  useEffect(() => {
+    if (response?.type === 'success') {
+      const idToken = response.params.id_token;
+      if (idToken) {
+        handleGoogleToken(idToken);
+      }
+    } else if (response?.type === 'error') {
+      Alert.alert('Error', 'Google sign-in failed. Please try again.');
+      setGoogleLoading(false);
+    } else if (response?.type === 'dismiss') {
+      setGoogleLoading(false);
+    }
+  }, [response]);
+
+  const handleGoogleToken = async (idToken: string) => {
+    try {
+      await loginWithGoogle(idToken);
+      // Auth state change triggers redirect in _layout
+    } catch (err: any) {
+      Alert.alert('Error', err.message ?? 'Google sign-in failed.');
+    } finally {
+      setGoogleLoading(false);
+    }
+  };
 
   const handleSendOTP = async () => {
     const cleaned = phone.replace(/\s/g, '');
@@ -39,13 +79,7 @@ export default function LoginScreen() {
 
   const handleGoogleSignIn = async () => {
     setGoogleLoading(true);
-    try {
-      await loginWithGoogle();
-    } catch (err: any) {
-      Alert.alert('Error', err.message ?? 'Google sign-in failed.');
-    } finally {
-      setGoogleLoading(false);
-    }
+    await promptAsync();
   };
 
   return (
@@ -87,6 +121,7 @@ export default function LoginScreen() {
           variant="secondary"
           fullWidth
           loading={googleLoading}
+          disabled={!request}
           onPress={handleGoogleSignIn}
         />
       </View>
