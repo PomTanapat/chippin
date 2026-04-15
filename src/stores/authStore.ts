@@ -24,8 +24,8 @@ interface AuthState {
   /** Verify SMS OTP and get JWT */
   verifyOTP: (code: string, phone: string) => Promise<TokenResponse>;
 
-  /** Sign in with Google id_token */
-  loginWithGoogle: () => Promise<void>;
+  /** Sign in with Google — pass the id_token from Google OAuth */
+  loginWithGoogle: (idToken: string) => Promise<TokenResponse>;
 
   /** Fetch user profile from API */
   fetchProfile: () => Promise<void>;
@@ -80,11 +80,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     return data;
   },
 
-  loginWithGoogle: async () => {
-    // TODO: Install expo-auth-session + configure Google Cloud OAuth client IDs
-    // Once configured, this will use Google's OAuth flow to get an id_token,
-    // then POST it to /auth/google to get a Chippin JWT.
-    throw new Error('Google Sign In coming soon. Use phone number for now.');
+  loginWithGoogle: async (idToken: string) => {
+    const data = await api.post<TokenResponse>('/auth/google', {
+      id_token: idToken,
+    });
+
+    await api.setToken(data.access_token);
+    set({ token: data.access_token });
+    await get().fetchProfile();
+    return data;
   },
 
   fetchProfile: async () => {
