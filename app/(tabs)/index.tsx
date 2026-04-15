@@ -1,98 +1,153 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import { View, StyleSheet, FlatList, Pressable } from 'react-native';
+import { router } from 'expo-router';
+import { ScreenWrapper } from '../../src/components/ui/ScreenWrapper';
+import { Text } from '../../src/components/ui/Text';
+import { Card } from '../../src/components/ui/Card';
+import { Avatar } from '../../src/components/ui/Avatar';
+import { BillCard } from '../../src/components/BillCard';
+import { colors } from '../../src/theme/colors';
+import { spacing, radii } from '../../src/theme/spacing';
+import { useAuthStore } from '../../src/stores/authStore';
+import { useActiveBills } from '../../src/hooks/useBills';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+function getGreeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'Good morning';
+  if (hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
 
 export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+  const user = useAuthStore((s) => s.user);
+  const { data: bills, isLoading, refetch } = useActiveBills();
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+  return (
+    <ScreenWrapper>
+      <FlatList
+        data={bills ?? []}
+        keyExtractor={(item) => item.id}
+        renderItem={({ item }) => <BillCard bill={item} />}
+        contentContainerStyle={styles.list}
+        onRefresh={refetch}
+        refreshing={isLoading}
+        ListHeaderComponent={
+          <>
+            {/* Greeting */}
+            <View style={styles.greeting}>
+              <View style={styles.greetingText}>
+                <Text preset="body" color={colors.textSecondary}>
+                  {getGreeting()},
+                </Text>
+                <Text preset="heading">
+                  {user?.display_name ?? 'Friend'}
+                </Text>
+              </View>
+              <Avatar
+                size={44}
+                name={user?.display_name ?? '?'}
+                imageUri={user?.avatar_url ?? undefined}
+              />
+            </View>
+
+            {/* Who Owes Me banner */}
+            <Card style={styles.owedBanner}>
+              <Text preset="caption" color={colors.goldSoft}>
+                People owe you
+              </Text>
+              <Text preset="amount" color={colors.goldVivid}>
+                ฿{(bills ?? []).reduce((sum, b) => sum + (b.total_amount ?? 0), 0).toLocaleString()}
+              </Text>
+              <Text preset="caption" color={colors.textTertiary}>
+                Across {bills?.length ?? 0} active bill{(bills?.length ?? 0) !== 1 ? 's' : ''}
+              </Text>
+            </Card>
+
+            {/* Section header */}
+            <Text preset="label" color={colors.textTertiary} style={styles.sectionTitle}>
+              Active Bills
+            </Text>
+          </>
+        }
+        ListEmptyComponent={
+          !isLoading ? (
+            <View style={styles.empty}>
+              <Text style={styles.emptyEmoji}>🍽️</Text>
+              <Text preset="body" color={colors.textTertiary} style={styles.emptyText}>
+                No bills yet.{'\n'}Tap + to create your first one.
+              </Text>
+            </View>
+          ) : null
+        }
+      />
+
+      {/* FAB — Create Bill */}
+      <Pressable
+        style={styles.fab}
+        onPress={() => router.push('/bill/create')}
+      >
+        <Text style={styles.fabIcon}>+</Text>
+      </Pressable>
+    </ScreenWrapper>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
+  list: {
+    paddingBottom: spacing['4xl'],
+    gap: spacing.sm,
+  },
+  greeting: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 8,
+    paddingTop: spacing.lg,
+    marginBottom: spacing.lg,
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
+  greetingText: {
+    gap: 2,
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
+  owedBanner: {
+    backgroundColor: colors.goldSurface,
+    gap: spacing.xs,
+    marginBottom: spacing.xl,
+  },
+  sectionTitle: {
+    marginBottom: spacing.sm,
+    textTransform: 'uppercase',
+    letterSpacing: 1,
+  },
+  empty: {
+    alignItems: 'center',
+    paddingTop: spacing['3xl'],
+    gap: spacing.md,
+  },
+  emptyEmoji: {
+    fontSize: 48,
+  },
+  emptyText: {
+    textAlign: 'center',
+    lineHeight: 24,
+  },
+  fab: {
     position: 'absolute',
+    bottom: spacing.xl,
+    right: spacing.lg,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: colors.coralVivid,
+    justifyContent: 'center',
+    alignItems: 'center',
+    elevation: 8,
+    shadowColor: colors.coralVivid,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.4,
+    shadowRadius: 8,
+  },
+  fabIcon: {
+    fontSize: 28,
+    color: '#fff',
+    fontWeight: '300',
+    marginTop: -2,
   },
 });
